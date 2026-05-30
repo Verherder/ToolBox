@@ -1,0 +1,15 @@
+name: space
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - flask
+  - numpy
+  - pillow
+  - pyzbar
+  - zbar
+  - pip
+  - pip:
+      - pymupdf
+      - paddleocr
+      - python-pptx

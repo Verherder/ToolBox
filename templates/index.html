@@ -1,0 +1,233 @@
+{% macro path_field(id, label, placeholder='', value='', picker='dir', prompt='', file_types='', default_name='', open_dir=False, reveal=False, open_label='打开目录', browse_label='浏览') -%}
+<div class="field path-field"
+     data-target="{{ id }}"
+     data-picker="{{ picker }}"
+     data-prompt="{{ prompt }}"
+     data-types="{{ file_types }}"
+     data-default="{{ default_name }}">
+  <label>{{ label }}</label>
+  <div class="input-group">
+    <input type="text" id="{{ id }}" value="{{ value }}" placeholder="{{ placeholder }}" />
+    <button class="btn btn-path-browse" type="button">{{ browse_label }}</button>
+    {% if open_dir %}
+    <button class="btn btn-path-open" type="button">{{ open_label }}</button>
+    {% endif %}
+    {% if reveal %}
+    <button class="btn btn-path-reveal" type="button">{{ open_label }}</button>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolBox</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════  SIDEBAR  ═══════════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <span class="brand-icon">⚙</span>
+    <span class="brand-text">ToolBox</span>
+  </div>
+
+  <nav class="sidebar-nav">
+    <a class="nav-item active" data-panel="pdf2png" href="#">
+      <span class="nav-icon">📄</span>
+      <span class="nav-label">PDF 转 PNG</span>
+    </a>
+    <a class="nav-item" data-panel="clean-filenames" href="#">
+      <span class="nav-icon">🎬</span>
+      <span class="nav-label">整理文件名</span>
+    </a>
+    <a class="nav-item" data-panel="decode-qr" href="#">
+      <span class="nav-icon">🔍</span>
+      <span class="nav-label">解码二维码</span>
+    </a>
+    <a class="nav-item" data-panel="sync-files" href="#">
+      <span class="nav-icon">🔄</span>
+      <span class="nav-label">同步文件</span>
+    </a>
+    <a class="nav-item" data-panel="migrate-ppt" href="#">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">PPT 迁移</span>
+    </a>
+  </nav>
+</aside>
+
+<!-- ═══════════════════════  MAIN  ═══════════════════════════ -->
+<main class="main">
+
+  <!-- ── PDF 转 PNG ─────────────────────────────────────────── -->
+  <section class="panel active" id="panel-pdf2png">
+    <div class="panel-header">
+      <h1 class="panel-title">📄 PDF 转 PNG</h1>
+      <p class="panel-desc">医保发票支持两个动作：先重命名 PDF，再批量生成 PNG 长图。</p>
+    </div>
+
+    <div class="card">
+      <div class="pdf-dir-stack">
+        {{ path_field('pdf2png-pdf-dir', 'PDF 源目录', '选择或输入 PDF 所在目录', default_pdf_dir, 'dir', '选择 PDF 源目录', open_dir=True) }}
+
+        {{ path_field('pdf2png-png-dir', 'PNG 目标目录', '选择或输入 PNG 输出目录', default_png_dir, 'dir', '选择 PNG 目标目录', open_dir=True) }}
+      </div>
+
+      <div class="field">
+        <label>执行环境（pdf2png）</label>
+        <select id="pdf-runtime-env">
+          <option value="auto" {% if default_medical_runtime_env == 'auto' %}selected{% endif %}>auto（优先space环境，失败自动切 paddle）</option>
+          <option value="current" {% if default_medical_runtime_env == 'current' or default_medical_runtime_env == 'space' %}selected{% endif %}>current/space（仅当前环境）</option>
+          <option value="paddle" {% if default_medical_runtime_env == 'paddle' %}selected{% endif %}>paddle（临时子进程执行）</option>
+        </select>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-pdf-rename">▶ 重命名 PDF</button>
+        <button class="btn btn-primary" id="btn-pdf2png">▶ 生成 PNG</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-pdf2png">清空</button>
+      </div>
+      <pre class="log" id="log-pdf2png"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+
+  <!-- ── 清理文件名 ─────────────────────────────────────────── -->
+  <section class="panel" id="panel-clean-filenames">
+    <div class="panel-header">
+      <h1 class="panel-title">🎬 整理文件名</h1>
+      <p class="panel-desc">批量删除或替换文件名中包含的特定字符串，支持多行输入。</p>
+    </div>
+
+    <div class="card">
+      {{ path_field('clean-target-dir', '目标目录', '选择或输入视频所在目录', '', 'dir', '选择视频目录') }}
+
+      <div class="field">
+        <label>要删除的字符串（每行一条）</label>
+        <textarea id="clean-chars" rows="10" placeholder="[原创]
+ - 91视频_91自拍_国产自拍
+91自拍_
+！
+ - H動漫_裏番_線上看 - Hanime1.me"></textarea>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-clean-filenames">▶ 开始清理</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-clean-filenames">清空</button>
+      </div>
+      <pre class="log" id="log-clean-filenames"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+
+  <!-- ── 解码二维码 ─────────────────────────────────────────── -->
+  <section class="panel" id="panel-decode-qr">
+    <div class="panel-header">
+      <h1 class="panel-title">🔍 解码二维码</h1>
+      <p class="panel-desc">扫描图片目录中的所有 PNG/JPG，识别二维码并将结果保存为文本文件。</p>
+    </div>
+
+    <div class="card">
+      <div class="dir-row">
+        {{ path_field('qr-input-dir', '图片输入目录', '选择或输入图片所在目录', '', 'dir', '选择图片目录') }}
+        <div class="dir-arrow">→</div>
+        {{ path_field('qr-output-file', '输出文本文件', '选择或输入输出 .txt 路径', '', 'save', '选择保存位置', default_name='output.txt') }}
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-decode-qr">▶ 开始解码</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-decode-qr">清空</button>
+      </div>
+      <pre class="log" id="log-decode-qr"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+
+  <!-- ── 同步文件 ───────────────────────────────────────────── -->
+  <section class="panel" id="panel-sync-files">
+    <div class="panel-header">
+      <h1 class="panel-title">🔄 同步文件</h1>
+      <p class="panel-desc">删除目录 2 中存在、但目录 1 中不存在的文件（按文件名比对，忽略后缀）。</p>
+    </div>
+
+    <div class="card">
+      <div class="pdf-dir-stack">
+        {{ path_field('sync-dir1', '目录 1（参考）', '选择或输入参考目录', default_sync_dir1, 'dir', '选择参考目录', open_dir=True, open_label='打开目录1') }}
+
+        {{ path_field('sync-dir2', '目录 2（被清理）', '选择或输入被清理目录', default_sync_dir2, 'dir', '选择被清理目录', open_dir=True, open_label='打开目录2') }}
+      </div>
+
+      <div class="warning-box">
+        ⚠️ 此操作将<strong>永久删除</strong>目录 2 中多余的文件，请确认路径正确后再执行。
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-danger" id="btn-sync-files">▶ 开始同步</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-sync-files">清空</button>
+      </div>
+      <pre class="log" id="log-sync-files"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+  <!-- ── PPT 迁移 ───────────────────────────────────────────── -->
+  <section class="panel" id="panel-migrate-ppt">
+    <div class="panel-header">
+      <h1 class="panel-title">PPT 迁移</h1>
+      <p class="panel-desc">将已做好的 PPT 内容迁移到官方模板中，保留文本、图片和表格。</p>
+    </div>
+
+    <div class="card">
+      <div class="pdf-dir-stack">
+        {{ path_field('migrate-source', '源 PPT（做好的内容）', '选择源 PPT 文件路径', '', 'file', '选择源 PPT', file_types='pptx,ppt') }}
+
+        {{ path_field('migrate-template', '模板 PPT（官方模板）', '选择模板 PPT 文件路径', '', 'file', '选择模板 PPT', file_types='pptx,ppt') }}
+
+        {{ path_field('migrate-output', '输出路径', '选择输出文件保存位置', '', 'save', '选择保存位置', default_name='output.pptx', reveal=True, open_label='打开输出目录') }}
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-migrate-ppt">开始迁移</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-migrate-ppt">清空</button>
+      </div>
+      <pre class="log" id="log-migrate-ppt"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+</main>
+
+<script src="/static/main.js"></script>
+</body>
+</html>
