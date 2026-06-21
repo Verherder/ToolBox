@@ -31,6 +31,7 @@ DEFAULT_SYNC_DIR2 = os.environ.get(
     "TOOLBOX_SYNC_DIR2",
     "/Volumes/SanD128G/DCIM/100MSDCF/",
 )
+TOOLBOX_PORT = int(os.environ.get("TOOLBOX_PORT", "5005"))
 
 
 def _normalize_dir(path: str) -> str:
@@ -479,5 +480,11 @@ def run_sync_files():
 # ──── Entry point ─────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    print("ToolBox Web UI 启动中 → http://127.0.0.1:5005")
-    app.run(debug=False, use_reloader=False, port=5005, threaded=True)
+    print(f"ToolBox Web UI 启动中 -> http://127.0.0.1:{TOOLBOX_PORT}")
+    app.run(
+        host="127.0.0.1",
+        debug=False,
+        use_reloader=False,
+        port=TOOLBOX_PORT,
+        threaded=True,
+    )
