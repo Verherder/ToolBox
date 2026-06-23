@@ -168,7 +168,7 @@
   <section class="panel" id="panel-sync-files">
     <div class="panel-header">
       <h1 class="panel-title">🔄 同步文件</h1>
-      <p class="panel-desc">删除目录 2 中存在、但目录 1 中不存在的文件（按文件名比对，忽略后缀）。</p>
+      <p class="panel-desc">清理目录 2 中存在、但目录 1 中不存在的文件（递归按文件名比对，忽略路径和后缀）。</p>
     </div>
 
     <div class="card">
@@ -179,7 +179,7 @@
       </div>
 
       <div class="warning-box">
-        ⚠️ 此操作将<strong>永久删除</strong>目录 2 中多余的文件，请确认路径正确后再执行。
+        待清理文件会移动到目录 2 旁的带时间戳备份目录，不会永久删除。
       </div>
 
       <div class="actions">

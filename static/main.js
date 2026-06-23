@@ -435,7 +435,7 @@ ToolBoxUI.$("btn-sync-files").addEventListener("click", () => {
 
   ToolBoxUI.saveInputCache(syncCacheEntries);
 
-  if (!confirm(`即将删除目录 2 中多余的文件：\n\n目录 1（参考）：${payload.dir1}\n目录 2（清理）：${payload.dir2}\n\n确定继续？`)) {
+  if (!confirm(`即将把目录 2 中多余的文件移至备份目录：\n\n目录 1（参考）：${payload.dir1}\n目录 2（清理）：${payload.dir2}\n\n确定继续？`)) {
     return;
   }
 

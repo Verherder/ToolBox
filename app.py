@@ -1,6 +1,7 @@
 import sys
 import os
 import json
+import importlib
 import queue
 import threading
 import subprocess
@@ -470,8 +471,9 @@ def run_sync_files():
         return jsonify({"error": "请填写两个目录路径"}), 400
 
     def task():
-        from syncFiles import clean_directory
-        clean_directory(dir1, dir2)
+        import syncFiles
+        importlib.reload(syncFiles)
+        syncFiles.clean_directory(dir1, dir2)
         print("\n清理完成！")
 
     return _sse_response(task)

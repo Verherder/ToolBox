@@ -1,49 +1,86 @@
 import os
 import pathlib
+import shutil
+from datetime import datetime
+
+
+def iter_files(directory):
+    """递归遍历目录及其子目录中的所有文件。"""
+    for root, _, files in os.walk(directory):
+        for filename in files:
+            yield os.path.join(root, filename)
+
 
 def get_filenames_without_extension(directory):
-    """获取目录下所有文件的文件名（不含后缀）"""
-    filenames = set()
-    for file in os.listdir(directory):
-        # 使用pathlib来处理文件名，更安全和方便
-        name = pathlib.Path(file).stem
-        filenames.add(name)
-    return filenames
+    """获取整个目录树中所有文件的文件名（不含后缀）。"""
+    return {pathlib.Path(file_path).stem for file_path in iter_files(directory)}
+
+
+def get_files_to_clean(reference_directory, target_directory):
+    """返回目标目录树中在参考目录树里找不到同名文件的文件。"""
+    reference_filenames = get_filenames_without_extension(reference_directory)
+    return [
+        file_path
+        for file_path in iter_files(target_directory)
+        if pathlib.Path(file_path).stem not in reference_filenames
+    ]
+
+
+def create_backup_directory(directory):
+    target = pathlib.Path(directory).resolve()
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup = target.parent / f"{target.name}_ToolBox_backup_{timestamp}"
+    suffix = 1
+    while backup.exists():
+        backup = target.parent / f"{target.name}_ToolBox_backup_{timestamp}_{suffix}"
+        suffix += 1
+    return backup
+
 
 def clean_directory(dir1, dir2):
     """
-    删除dir2中存在但dir1中不存在的文件
+    将dir2目录树中存在、但dir1目录树中不存在同名文件的文件移至备份目录。
+
+    文件仅按不含后缀的名称比较，不考虑所在子目录和文件扩展名。
+
     参数:
         dir1: 参考目录路径
         dir2: 需要清理的目录路径
     """
-    # 确保两个目录都存在
-    if not os.path.exists(dir1):
+    if not os.path.isdir(dir1):
         print(f"错误：目录1不存在: {dir1}")
         return
-    if not os.path.exists(dir2):
+    if not os.path.isdir(dir2):
         print(f"错误：目录2不存在: {dir2}")
         return
-        print("错误：目录不存在")
+
+    files_to_move = get_files_to_clean(dir1, dir2)
+    if not files_to_move:
+        print("没有需要清理的文件。")
         return
 
-    # 获取两个目录的文件名（不含后缀）
-    dir1_files = get_filenames_without_extension(dir1)
-    
-    # 遍历目录2中的文件
-    for file in os.listdir(dir2):
-        file_path = os.path.join(dir2, file)
-        # 只处理文件，跳过目录
-        if os.path.isfile(file_path):
-            # 获取不含后缀的文件名
-            filename = pathlib.Path(file).stem
-            # 如果文件名在目录1中不存在，则删除该文件
-            if filename not in dir1_files:
-                try:
-                    os.remove(file_path)
-                    print(f"已删除文件: {file}")
-                except Exception as e:
-                    print(f"删除文件 {file} 时出错: {str(e)}")
+    target_root = pathlib.Path(dir2).resolve()
+    backup_root = create_backup_directory(target_root)
+    print(f"发现 {len(files_to_move)} 个待清理文件。")
+    print(f"文件将移动到备份目录: {backup_root}")
+
+    moved_count = 0
+    failed_count = 0
+    for file_path in files_to_move:
+        source = pathlib.Path(file_path).resolve()
+        destination = backup_root / source.relative_to(target_root)
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), str(destination))
+            moved_count += 1
+            print(f"已移至备份: {source} -> {destination}")
+        except OSError as e:
+            failed_count += 1
+            print(f"移动文件 {source} 时出错: {e}")
+
+    print(f"清理完成：已备份 {moved_count} 个文件，失败 {failed_count} 个。")
+    print(f"备份目录: {backup_root}")
+
 
 def main():
     # 获取用户输入的目录路径
@@ -53,7 +90,11 @@ def main():
     dir1 = '/Volumes/CFA80G/DCIM/100MSDCF/'
     dir2 = '/Volumes/SanD128G/DCIM/100MSDCF/'
     # 确认操作
-    print(f"\n即将删除目录2({dir2})中存在但目录1({dir1})中不存在的文件\n根据文件名删除，不论后缀类型")
+    print(
+        f"\n即将递归清理目录2({dir2})中存在但目录1({dir1})中不存在的文件"
+        "\n根据文件名比较，不考虑所在子目录和后缀类型"
+        "\n待清理文件将移动到目录2旁的备份目录"
+    )
     confirm = input("是否继续？(y/n): ").strip().lower()
     
     if confirm == 'y':
