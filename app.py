@@ -231,8 +231,11 @@ def _stream_worker(fn, output_queue: queue.Queue):
     old_stdout = sys.stdout
     sys.stdout = _QueueWriter(output_queue)
     try:
-        fn()
-        output_queue.put({"done": True})
+        result = fn()
+        done_message = {"done": True}
+        if result is not None:
+            done_message["result"] = result
+        output_queue.put(done_message)
     except SystemExit:
         output_queue.put({"output": "\n[提示] 脚本调用了 exit()，已在 Web 模式下拦截。\n"})
         output_queue.put({"done": True})
@@ -473,8 +476,9 @@ def run_sync_files():
     def task():
         import syncFiles
         importlib.reload(syncFiles)
-        syncFiles.clean_directory(dir1, dir2)
+        backup_dir = syncFiles.clean_directory(dir1, dir2)
         print("\n清理完成！")
+        return {"backup_dir": backup_dir}
 
     return _sse_response(task)
 

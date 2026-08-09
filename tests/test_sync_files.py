@@ -38,14 +38,14 @@ class SyncFilesTest(unittest.TestCase):
             (target / "shared.mov").touch()
             (target / "nested" / "remove.mov").touch()
 
-            clean_directory(reference, target)
+            backup_dir = clean_directory(reference, target)
 
             self.assertTrue((target / "shared.mov").exists())
             self.assertFalse((target / "nested" / "remove.mov").exists())
-            backups = list(target.parent.glob(f"{target.name}_ToolBox_backup_*"))
-            self.assertEqual(len(backups), 1)
-            self.assertTrue((backups[0] / "nested" / "remove.mov").exists())
-            shutil.rmtree(backups[0])
+            self.assertIsNotNone(backup_dir)
+            backup = Path(backup_dir)
+            self.assertTrue((backup / "nested" / "remove.mov").exists())
+            shutil.rmtree(backup)
 
     def test_keeps_nested_target_when_reference_is_at_root(self):
         with tempfile.TemporaryDirectory() as dir1, tempfile.TemporaryDirectory() as dir2:
@@ -55,9 +55,10 @@ class SyncFilesTest(unittest.TestCase):
             (reference / "shared.jpg").touch()
             (target / "nested" / "shared.mov").touch()
 
-            clean_directory(reference, target)
+            backup_dir = clean_directory(reference, target)
 
             self.assertTrue((target / "nested" / "shared.mov").exists())
+            self.assertIsNone(backup_dir)
 
     def test_nested_reference_file_is_never_selected_for_cleaning(self):
         with tempfile.TemporaryDirectory() as dir1, tempfile.TemporaryDirectory() as dir2:

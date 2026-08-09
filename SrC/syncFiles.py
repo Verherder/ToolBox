@@ -49,15 +49,15 @@ def clean_directory(dir1, dir2):
     """
     if not os.path.isdir(dir1):
         print(f"错误：目录1不存在: {dir1}")
-        return
+        return None
     if not os.path.isdir(dir2):
         print(f"错误：目录2不存在: {dir2}")
-        return
+        return None
 
     files_to_move = get_files_to_clean(dir1, dir2)
     if not files_to_move:
         print("没有需要清理的文件。")
-        return
+        return None
 
     target_root = pathlib.Path(dir2).resolve()
     backup_root = create_backup_directory(target_root)
@@ -80,6 +80,7 @@ def clean_directory(dir1, dir2):
 
     print(f"清理完成：已备份 {moved_count} 个文件，失败 {failed_count} 个。")
     print(f"备份目录: {backup_root}")
+    return str(backup_root)
 
 
 def main():

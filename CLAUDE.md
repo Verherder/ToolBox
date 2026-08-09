@@ -27,7 +27,7 @@ paddle 环境用于依赖较重的 OCR 任务（如医保发票识别）。
 | `/api/pdf2png` | PDF 转 PNG（兼容旧前端） | 同上 |
 | `/api/clean-filenames` | 批量清理视频文件名中的特定字符串 | 纯标准库 |
 | `/api/decode-qr` | 扫描图片目录解码二维码并保存结果 | `pyzbar`, `PIL` |
-| `/api/sync-files` | 目录同步：删除 dir2 中 dir1 没有的文件 | 纯标准库 |
+| `/api/sync-files` | 目录同步：备份 dir2 中 dir1 没有的文件 | 纯标准库 |
 | `/api/browse` | 统一调起 macOS 原生目录/文件/保存对话框 | osascript |
 | `/api/browse-dir` | 目录选择兼容旧接口 | osascript |
 | `/api/browse-file-save` | 保存文件兼容旧接口 | osascript |
@@ -37,7 +37,7 @@ paddle 环境用于依赖较重的 OCR 任务（如医保发票识别）。
 
 ## 注意事项
 
-- **sync-files 为破坏性操作**：会永久删除 dir2 中 dir1 没有的文件（按文件名比对，忽略后缀）
+- **sync-files 会移动文件**：dir2 中 dir1 没有的文件会移到 dir2 同级的带时间戳备份目录（按文件名比对，忽略后缀）
 - 所有执行类 API 返回 SSE 流式日志
 - 脚本调用 `exit()` 会被 Web 模式拦截，不会终止 Flask 进程
 
@@ -114,5 +114,5 @@ ToolBox/
 - `SrC/pdf2png_MedicalInsurance.py` — 医院字典 `hospital_dict` 硬编码了医保编号与医院名的映射，当前处理逻辑为：重命名时用 OCR 提取编号后匹配字典生成规范文件名
 - `SrC/cleanFilenames.py` — 支持视频后缀：`.mp4 .mkv .avi .mov .flv .wmv .m4v .ts .webm`，文件名中存在目标字符串则替换为空（不是整行删除），已存在目标文件则跳过
 - `SrC/decodeQRCode.py` — 每个图片只取第一个解码结果写入 output 文件，格式为 `{二维码数据左对齐60字符}{文件名}`
-- `SrC/syncFiles.py` — 按 `pathlib.Path(file).stem` 比对（忽略后缀），dir2 中有而 dir1 中无的文件会被删除
+- `SrC/syncFiles.py` — 按 `pathlib.Path(file).stem` 比对（忽略后缀），dir2 中有而 dir1 中无的文件会按原相对路径移入新建的备份目录
 - `SrC/migratePPT.py` — 逐页迁移 `.pptx`：按布局名称匹配模板布局，占位符按 idx 填充文本，非占位符形状（文本框/图片/表格）逐类型复制。前端 PPT 迁移与其他工具一样使用公共路径输入组件；执行迁移依赖 `python-pptx`，实际输入和输出都需要 `.pptx`。组合形状和图表暂不支持，会提示跳过

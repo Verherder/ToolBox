@@ -193,7 +193,7 @@ const ToolBoxUI = (() => {
     });
   }
 
-  function runTask({ endpoint, payload, btn, logId }) {
+  function runTask({ endpoint, payload, btn, logId, onDone }) {
     const logEl = $(logId);
     if (!logEl) {
       return;
@@ -242,6 +242,7 @@ const ToolBoxUI = (() => {
               }
               if (msg.done) {
                 setButtonLoading(btn, false);
+                onDone?.(msg);
               }
             } catch (_) {}
           });
@@ -423,6 +424,24 @@ const syncCacheEntries = [
 
 ToolBoxUI.bindInputCache(syncCacheEntries);
 
+const openSyncBackupBtn = ToolBoxUI.$("btn-open-sync-backup");
+let latestSyncBackupDir = "";
+
+openSyncBackupBtn.addEventListener("click", async () => {
+  if (!latestSyncBackupDir) {
+    return;
+  }
+
+  ToolBoxUI.setButtonLoading(openSyncBackupBtn, true, "打开...");
+  try {
+    await ToolBoxUI.openDirectory(latestSyncBackupDir);
+  } catch (err) {
+    alert(`打开备份目录失败: ${err.message || err}`);
+  } finally {
+    ToolBoxUI.setButtonLoading(openSyncBackupBtn, false);
+  }
+});
+
 ToolBoxUI.$("btn-sync-files").addEventListener("click", () => {
   const payload = ToolBoxUI.requireValues([
     { id: "sync-dir1", name: "dir1" },
@@ -439,10 +458,26 @@ ToolBoxUI.$("btn-sync-files").addEventListener("click", () => {
     return;
   }
 
+  latestSyncBackupDir = "";
+  openSyncBackupBtn.disabled = true;
+
   ToolBoxUI.runTask({
     endpoint: "/api/sync-files",
     payload,
     btn: ToolBoxUI.$("btn-sync-files"),
     logId: "log-sync-files",
+    onDone: (message) => {
+      if (message.error) {
+        return;
+      }
+      latestSyncBackupDir = message.result?.backup_dir || "";
+      openSyncBackupBtn.disabled = !latestSyncBackupDir;
+      if (!latestSyncBackupDir) {
+        ToolBoxUI.appendLog(
+          ToolBoxUI.$("log-sync-files"),
+          "\n本次没有生成备份目录。\n",
+        );
+      }
+    },
   });
 });
