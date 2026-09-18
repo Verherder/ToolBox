@@ -1,15 +1,50 @@
 import os, re, sys, argparse
+from pathlib import Path
 import fitz  # PyMuPDF÷
 import numpy as np
 from PIL import Image
-from paddleocr import PaddleOCR
+from textRecognition import OUTPATIENT_HOSPITALS, PROFILE_MEDICAL_INVOICE, recognize_image
+from toolboxLogger import get_logger
+
+
+logger = get_logger("medical_insurance")
 
 
 DEFAULT_MEDICAL_ROOT_DIR = '/Users/jiaming/Library/CloudStorage/OneDrive-mails.ucas.edu.cn/Medical/'
+_COMPLETED_INVOICE_FILENAME = re.compile(
+    r'^\d{4}-\d{2}-\d{2}_[^_]+_-?\d+(?:\.\d+)?_-?\d+(?:\.\d+)?_[^_]+$'
+)
+
+
+def _format_filename_date(value):
+    match = re.fullmatch(r'(\d{4})(\d{2})(\d{2})', value or '')
+    if not match:
+        raise ValueError(f'无法转换发票日期为文件名格式: {value}')
+    return f'{match.group(1)}-{match.group(2)}-{match.group(3)}'
+
+
+def _find_medical_department(record_dir, date_value, hospital):
+    date_dashed = _format_filename_date(date_value)
+    date_compact = date_dashed.replace('-', '')
+    medical_record_dir = record_dir
+    if not os.path.isdir(medical_record_dir):
+        raise FileNotFoundError(f'病历目录不存在: {medical_record_dir}')
+
+    for path in sorted(Path(medical_record_dir).rglob('*')):
+        if not path.is_file():
+            continue
+        fields = path.stem.split('_')
+        if len(fields) >= 3 and fields[0] in {date_dashed, date_compact} and fields[1] == hospital:
+            department = fields[2].strip()
+            if department:
+                return department
+    raise ValueError(f'未找到 {date_dashed}_{hospital} 对应的病历科室')
 
 class MedicalInsuranceInvoiceDeal():
-    def __init__(self, root_dir=None, pdf_dir=None, pic_dir=None) -> None:
+    def __init__(self, root_dir=None, pdf_dir=None, pic_dir=None, record_dir=None) -> None:
         root_dir = root_dir or DEFAULT_MEDICAL_ROOT_DIR
+        self.root_dir = root_dir
+        self.record_dir = record_dir or os.path.join(root_dir, '病历')
         self.pdf_dir = pdf_dir or os.path.join(root_dir, 'Medical_Insurance_PDF/')  # 设置PDF文件所在的目录
         self.pic_dir = pic_dir or os.path.join(root_dir, 'Medical_Insurance_PNG/')  # 设置输出图片的目录
         if not self.pdf_dir.endswith('/'):
@@ -17,17 +52,7 @@ class MedicalInsuranceInvoiceDeal():
         if not self.pic_dir.endswith('/'):
             self.pic_dir += '/'
         self.current_file = None  # 添加当前处理文件的记录
-        self.hospital_dict = {
-            '0000342089': '丰台医院',
-            '9003325045': '天坛医院',
-            '2506110724': '东方医院',
-            'gh06001324111610162': '北京方向社区医院',
-            'gh06001325051110142': '北京方向社区医院',
-            '1001748960': '医科院肿瘤医院',
-            # 'YI004620464': '北京口腔医院牙周科',
-            # "HI034828566805264": '北京口腔医院王府井修复科',
-            # 'HI029162191041056': '北京口腔医院修复科',
-        }
+        self.hospital_dict = OUTPATIENT_HOSPITALS
      
     def log_error(self, error_msg, exception=None, full_text=None):
         """统一的错误日志记录方法"""
@@ -37,41 +62,48 @@ class MedicalInsuranceInvoiceDeal():
             full_error += f"\n[异常详情]: {str(exception)}"
         if full_text:
             full_error += f"\n[完整文本]: {full_text}"
-        print(full_error)
-        exit()
+        print(full_error, flush=True)
 
     def process_pdfs(self, mode="rename"):
-        for filename in os.listdir(self.pdf_dir):
+        logger.info("开始处理医保 PDF: mode=%s pdf_dir=%s png_dir=%s", mode, self.pdf_dir, self.pic_dir)
+        filenames = sorted(os.listdir(self.pdf_dir))
+        pdf_filenames = [
+            filename for filename in filenames
+            if filename.lower().endswith('.pdf') and filename != "temp.pdf"
+        ]
+        total = len(pdf_filenames)
+        for index, filename in enumerate(pdf_filenames, start=1):
+            pdf_path = os.path.join(self.pdf_dir, filename)
+            if mode == "rename" and _COMPLETED_INVOICE_FILENAME.fullmatch(os.path.splitext(filename)[0]):
+                print(f"[跳过 {index}/{total}] 文件名已符合规范: {filename}", flush=True)
+                continue
             if not filename.lower().endswith('.pdf') or filename == "temp.pdf":
                 continue
             
             try:
-                pdf_path = os.path.join(self.pdf_dir, filename)
                 self.current_file = pdf_path
+                print(f"[处理 {index}/{total}] {filename}", flush=True)
 
                 # paddleocr需要识别图像，无法直接识别pdf
                 image = self.pdf2png(pdf_path, is_rename=(mode=="rename"))
                 if mode == "rename":
-                    if not re.search(r'[\u4e00-\u9fff]', filename):# 已经重命名的，不处理
-                        self.file_renamer(full_path=pdf_path, 
+                    self.file_renamer(full_path=pdf_path,
                                       new_name=self.build_new_name(image=image))
                 elif mode == "png":
                     img_name, _ = os.path.splitext(filename)
                     img_path = os.path.join(self.pic_dir, f'{img_name}.png')
                     if not os.path.exists(img_path):
                         image.save(img_path, 'PNG')
-                        print(f'已转换并保存图片：{img_name}')
+                        print(f'已转换并保存图片：{img_name}', flush=True)
+                self.current_file = None
             except Exception as e:
                 self.log_error(f'处理PDF文件时发生错误', e)
+                self.current_file = None
 
-        print('所有PDF文件处理完成。')
+        print('所有PDF文件处理完成。', flush=True)
+        logger.info("医保 PDF 处理完成: mode=%s", mode)
 
     def rename_pdfs(self):
-        self.ocr = PaddleOCR(use_textline_orientation=False, 
-                             use_tensorrt=False,            # macOS 无需 TensorRT
-                             enable_mkldnn=False,           # 显式禁用 MKL-DNN
-                             cpu_threads=8,                 # 手动指定线程数
-                             lang='ch')  # 初始化OCR模型
         self.process_pdfs(mode="rename")
 
     def generate_png(self):
@@ -156,13 +188,14 @@ class MedicalInsuranceInvoiceDeal():
             
             # 提取匹配组的内容并处理空字符串
             matches = [m.group(1).replace(" ", "") for m in matches]
-            try:
-                hospital = self.hospital_dict[matches[1]]
-            except KeyError:
-                if any(matches[0] in t for t in text):
-                    hospital = '北京口腔医院'
-                else:
-                    self.log_error(f"警告：无法找到医院代码 '{matches[0]}'", full_text=text)
+            normalized_number = re.sub(r'[^A-Za-z0-9]', '', matches[1]).lower()
+            hospital = self.hospital_dict.get(normalized_number)
+            if not hospital:
+                self.log_error(
+                    f"警告：门诊号 '{matches[1]}' 未在医疗配置中找到医院映射",
+                    full_text=text,
+                )
+                raise ValueError(f"门诊号未配置医院映射: {matches[1]}")
             
             # 处理金额字段，如果是空字符串则设为0
             for i in range(2, len(matches)):
@@ -192,13 +225,15 @@ class MedicalInsuranceInvoiceDeal():
         if not result:  # 存在未匹配内容
             return False
         date, hospital, total_amount, personal_amount = result
-        new_name = f'{date}_{hospital}_{total_amount}_{personal_amount}_'
+        department = _find_medical_department(self.record_dir, date, hospital)
+        new_name = f'{_format_filename_date(date)}_{hospital}_{total_amount}_{personal_amount}_{department}'
         return new_name
 
     # 新的识别方法，使用PaddleOCR识别，识别效果较好
     def build_new_name(self, image):
         date, hospital, total_amount, personal_amount = self.get_and_match_text(image)
-        new_name = f'{date}_{hospital}_{total_amount}_{personal_amount}_'
+        department = _find_medical_department(self.record_dir, date, hospital)
+        new_name = f'{_format_filename_date(date)}_{hospital}_{total_amount}_{personal_amount}_{department}'
         return new_name
 
     def file_renamer(self, full_path, new_name):
@@ -229,7 +264,7 @@ class MedicalInsuranceInvoiceDeal():
             
             # 重命名文件
             os.rename(full_path, new_path)
-            print(f"文件{original_name}已成功重命名为: {new_name}")
+            print(f"文件{original_name}已成功重命名为: {new_name}", flush=True)
         except Exception as e:
             raise Exception(self.log_error('重命名文件时发生错误', e))
 
@@ -240,35 +275,65 @@ class MedicalInsuranceInvoiceDeal():
         """
         if not isinstance(image, np.ndarray):
             image = np.array(image)
-        result = self.ocr.predict(image)
-        texts = result[0]['rec_texts']
+        texts = recognize_image(image, PROFILE_MEDICAL_INVOICE).texts
 
-        # texts中元素从图像的左到右、上到下识别的
-        # 对于医疗发票，matches内容的顺序和targets元素的顺序一致
-        targets = ['门诊号', '就诊日', 
-                   '医保统筹基金支付', '其他支付', 
-                   '个人账户支付', '个人现金支付', '个人自付']
-        matches = [item for item in texts if any(target in item for target in targets)]
-        matches = [item.split('：',1)[1] for item in matches]
+        targets = (
+            '门诊号', '就诊日期', '就诊日',
+            '医保统筹基金支付', '其他支付',
+            '个人账户支付', '个人现金支付', '个人自付',
+        )
+        values = {}
+        for item in texts:
+            normalized = re.sub(r'\s+', '', str(item))
+            for target in targets:
+                if target not in normalized:
+                    continue
+                value = normalized.split('：', 1)[1] if '：' in normalized else normalized.split(':', 1)[1] if ':' in normalized else normalized.replace(target, '', 1)
+                value = value.strip('：:')
+                if value:
+                    values.setdefault(target, value)
+                    break
+
+        outpatient_number = values.get('门诊号')
+        visit_date = values.get('就诊日期') or values.get('就诊日')
+        amount_values = {
+            '医保统筹基金支付': values.get('医保统筹基金支付'),
+            '其他支付': values.get('其他支付'),
+            '个人账户支付': values.get('个人账户支付'),
+            '个人现金支付': values.get('个人现金支付') or values.get('个人自付'),
+        }
+        missing = [label for label, value in (
+            ('门诊号', outpatient_number),
+            ('就诊日期', visit_date),
+            *amount_values.items(),
+        ) if not value]
+        if missing:
+            self.log_error(f"医保发票字段不完整，缺少：{'、'.join(missing)}", full_text=texts)
+            raise ValueError(f"缺少医保发票字段: {'、'.join(missing)}")
+
         try:
-            hospital = self.hospital_dict[matches[0]]
+            normalized_number = re.sub(r'[^A-Za-z0-9]', '', outpatient_number).lower()
+            hospital = self.hospital_dict.get(normalized_number)
+            if not hospital:
+                self.log_error(
+                    f"警告：门诊号 '{outpatient_number}' 未在医疗配置中找到医院映射",
+                    full_text=texts,
+                )
+                raise ValueError(f"门诊号未配置医院映射: {outpatient_number}")
         except KeyError:
-            if any(matches[0] in t for t in texts):
-                hospital = '北京口腔医院'
-            else:
-                self.log_error(f"警告：无法找到医院代码 '{matches[0]}'", full_text=texts)
-        
-        # 处理金额字段，如果是空字符串则设为0
-        for i in range(2, len(matches)):
-            try:
-                matches[i] = float(matches[i]) if matches[i] else 0.0
-            except ValueError:
-                print(f"警告：无法转换金额 '{matches[i]}' 为数字，已设为0")
-                matches[i] = 0.0
+            raise ValueError(f"门诊号未配置医院映射: {outpatient_number}")
 
-        date = matches[1].replace('-', '').replace('_', '')
-        total_amount = matches[2] + matches[3] + matches[4] + matches[5]
-        personal_amount = matches[4] + matches[5]
+        amounts = {}
+        for label, value in amount_values.items():
+            try:
+                amounts[label] = float(value)
+            except ValueError:
+                self.log_error(f"警告：无法转换金额 '{value}' 为数字，已设为0")
+                amounts[label] = 0.0
+
+        date = re.sub(r'[-_]', '', visit_date)
+        total_amount = sum(amounts.values())
+        personal_amount = amounts['个人账户支付'] + amounts['个人现金支付']
         return date, hospital, total_amount, personal_amount
     
 
@@ -289,12 +354,14 @@ def main():
     )
     parser.add_argument("--pdf-dir", default=None, help="PDF 输入目录（可覆盖 root-dir 默认值）")
     parser.add_argument("--png-dir", default=None, help="PNG 输出目录（可覆盖 root-dir 默认值）")
+    parser.add_argument("--record-dir", default=None, help="病历目录，用于匹配发票科室")
     args = parser.parse_args()
 
     dealer = MedicalInsuranceInvoiceDeal(
         root_dir=args.root_dir,
         pdf_dir=args.pdf_dir,
         pic_dir=args.png_dir,
+        record_dir=args.record_dir,
     )
 
     mode = (args.mode or "").strip().lower()

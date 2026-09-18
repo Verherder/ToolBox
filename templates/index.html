@@ -1,4 +1,4 @@
-{% macro path_field(id, label, placeholder='', value='', picker='dir', prompt='', file_types='', default_name='', open_dir=False, reveal=False, open_label='打开目录', browse_label='浏览') -%}
+{% macro path_field(id, label, placeholder='', value='', picker='dir', prompt='', file_types='', default_name='', open_dir=False, reveal=False, open_label='打开目录', browse_label='浏览', dir_picker=False) -%}
 <div class="field path-field"
      data-target="{{ id }}"
      data-picker="{{ picker }}"
@@ -9,6 +9,9 @@
   <div class="input-group">
     <input type="text" id="{{ id }}" value="{{ value }}" placeholder="{{ placeholder }}" />
     <button class="btn btn-path-browse" type="button">{{ browse_label }}</button>
+    {% if dir_picker %}
+    <button class="btn btn-path-dir btn-secondary" type="button">选目录</button>
+    {% endif %}
     {% if open_dir %}
     <button class="btn btn-path-open" type="button">{{ open_label }}</button>
     {% endif %}
@@ -38,7 +41,11 @@
   <nav class="sidebar-nav">
     <a class="nav-item active" data-panel="pdf2png" href="#">
       <span class="nav-icon">📄</span>
-      <span class="nav-label">PDF 转 PNG</span>
+      <span class="nav-label">医疗 PDF</span>
+    </a>
+    <a class="nav-item" data-panel="sync-files" href="#">
+      <span class="nav-icon">🔄</span>
+      <span class="nav-label">同步文件</span>
     </a>
     <a class="nav-item" data-panel="clean-filenames" href="#">
       <span class="nav-icon">🎬</span>
@@ -48,9 +55,13 @@
       <span class="nav-icon">🔍</span>
       <span class="nav-label">解码二维码</span>
     </a>
-    <a class="nav-item" data-panel="sync-files" href="#">
-      <span class="nav-icon">🔄</span>
-      <span class="nav-label">同步文件</span>
+    <a class="nav-item" data-panel="text-recognition" href="#">
+      <span class="nav-icon">📝</span>
+      <span class="nav-label">文字识别</span>
+    </a>
+    <a class="nav-item" data-panel="document-scanner" href="#">
+      <span class="nav-icon">📐</span>
+      <span class="nav-label">文档扫描</span>
     </a>
     <a class="nav-item" data-panel="migrate-ppt" href="#">
       <span class="nav-icon">📊</span>
@@ -62,32 +73,55 @@
 <!-- ═══════════════════════  MAIN  ═══════════════════════════ -->
 <main class="main">
 
-  <!-- ── PDF 转 PNG ─────────────────────────────────────────── -->
+  <!-- ── 医疗 PDF ───────────────────────────────────────────── -->
   <section class="panel active" id="panel-pdf2png">
     <div class="panel-header">
-      <h1 class="panel-title">📄 PDF 转 PNG</h1>
-      <p class="panel-desc">医保发票支持两个动作：先重命名 PDF，再批量生成 PNG 长图。</p>
+      <h1 class="panel-title">📄 医疗 PDF 处理</h1>
+      <p class="panel-desc">组合医保发票 PDF 转 PNG，以及病历、处方、检查申请单和检验申请报告单的识别与重命名。</p>
     </div>
 
     <div class="card">
+      <h2 class="card-title">医保发票 PDF 转 PNG</h2>
       <div class="pdf-dir-stack">
         {{ path_field('pdf2png-pdf-dir', 'PDF 源目录', '选择或输入 PDF 所在目录', default_pdf_dir, 'dir', '选择 PDF 源目录', open_dir=True) }}
 
         {{ path_field('pdf2png-png-dir', 'PNG 目标目录', '选择或输入 PNG 输出目录', default_png_dir, 'dir', '选择 PNG 目标目录', open_dir=True) }}
-      </div>
-
-      <div class="field">
-        <label>执行环境（pdf2png）</label>
-        <select id="pdf-runtime-env">
-          <option value="auto" {% if default_medical_runtime_env == 'auto' %}selected{% endif %}>auto（优先space环境，失败自动切 paddle）</option>
-          <option value="current" {% if default_medical_runtime_env == 'current' or default_medical_runtime_env == 'space' %}selected{% endif %}>current/space（仅当前环境）</option>
-          <option value="paddle" {% if default_medical_runtime_env == 'paddle' %}selected{% endif %}>paddle（临时子进程执行）</option>
-        </select>
+        {{ path_field('pdf2png-record-dir', '病历目录', '发票命名时用于匹配科室的病历目录', default_record_dir, 'dir', '选择病历目录', open_dir=True) }}
       </div>
 
       <div class="actions">
         <button class="btn btn-primary" id="btn-pdf-rename">▶ 重命名 PDF</button>
         <button class="btn btn-primary" id="btn-pdf2png">▶ 生成 PNG</button>
+        <button class="btn btn-danger" id="btn-medical-stop" disabled>■ 停止处理</button>
+        <button class="btn btn-secondary" id="btn-medical-config">⚙ 医疗配置</button>
+      </div>
+
+      <div class="invoice-sum-box">
+        <label for="invoice-sum-files">发票文件（可多选，不限类型）</label>
+        <textarea id="invoice-sum-files" rows="3" placeholder="每行一个发票文件路径"></textarea>
+        <div class="actions">
+          <button class="btn btn-secondary" id="btn-select-invoice-files" type="button">选择多个发票</button>
+          <button class="btn btn-secondary" id="btn-sum-invoices" type="button">计算金额合计</button>
+          <span id="invoice-sum-result" class="invoice-sum-result"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="medical-config-modal" hidden>
+      <div class="modal-backdrop" data-modal-close="medical-config-modal"></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="medical-config-title">
+        <div class="modal-header">
+          <h2 id="medical-config-title">医疗配置</h2>
+          <button class="modal-close" data-modal-close="medical-config-modal" aria-label="关闭">×</button>
+        </div>
+        <p class="modal-help">维护门诊号到医院名称的映射，病历、处方和检查/检验报告识别会共用此配置。</p>
+        <div class="medical-config-table-header"><span>门诊号/就诊卡号</span><span>医院名称</span><span></span></div>
+        <div id="medical-config-rows"></div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="btn-medical-config-add">＋ 添加映射</button>
+          <span class="modal-status" id="medical-config-status"></span>
+          <button class="btn btn-primary" id="btn-medical-config-save">保存配置</button>
+        </div>
       </div>
     </div>
 
@@ -97,6 +131,69 @@
         <button class="btn-clear-log" data-log="log-pdf2png">清空</button>
       </div>
       <pre class="log" id="log-pdf2png"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+
+    <div class="card module-card">
+      <h2 class="card-title">医疗文档识别与重命名</h2>
+      <div class="pdf-dir-stack">
+        {{ path_field('document-rename-input', '单个医疗文档', '选择图片或 PDF 文档路径', '', 'file', '选择图片或 PDF 文档', file_types='jpg,jpeg,png,heic,tif,tiff,bmp,pdf', reveal=True, open_label='定位文件') }}
+
+        {{ path_field('document-rename-dir', '批量处理目录', '选择包含 PDF 的目录（递归处理子目录）', '', 'dir', '选择批量处理目录', open_dir=True, open_label='打开目录') }}
+      </div>
+
+      <div class="warning-box">
+        支持普通病历、医疗保险处方、检查申请单、检验申请报告单、检验报告单和检查报告单，不包含医疗发票。申请单与报告按“YYYY-MM-DD_医院_科别_类型”命名。单文件和目录只能填写一项；已规范命名、非 PDF 或识别字段不完整的文件会跳过。
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-secondary" id="btn-rename-document">📝 识别并重命名</button>
+      </div>
+      <div class="task-progress" id="document-rename-progress" hidden aria-live="polite">
+        <div class="task-progress-label" id="document-rename-progress-label">准备处理…</div>
+        <div class="task-progress-track"><div class="task-progress-bar" id="document-rename-progress-bar"></div></div>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>识别与重命名日志</span>
+        <button class="btn-clear-log" data-log="log-document-rename">清空</button>
+      </div>
+      <pre class="log" id="log-document-rename"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+
+  <!-- ── 同步文件 ───────────────────────────────────────────── -->
+  <section class="panel" id="panel-sync-files">
+    <div class="panel-header">
+      <h1 class="panel-title">🔄 同步文件</h1>
+      <p class="panel-desc">清理目录 2 中存在、但目录 1 中不存在的文件（递归按文件名比对，忽略路径和后缀）。</p>
+    </div>
+
+    <div class="card">
+      <div class="pdf-dir-stack">
+        {{ path_field('sync-dir1', '目录 1（参考）', '选择或输入参考目录', default_sync_dir1, 'dir', '选择参考目录', open_dir=True, open_label='打开目录1') }}
+
+        {{ path_field('sync-dir2', '目录 2（被清理）', '选择或输入被清理目录', default_sync_dir2, 'dir', '选择被清理目录', open_dir=True, open_label='打开目录2') }}
+      </div>
+
+      <div class="warning-box">
+        待清理文件会移动到目录 2 旁的带时间戳备份目录，不会永久删除。
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-danger" id="btn-sync-files">▶ 开始同步</button>
+        <button class="btn btn-secondary" id="btn-open-sync-backup" type="button" disabled>打开备份目录</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-sync-files">清空</button>
+      </div>
+      <pre class="log" id="log-sync-files"><span class="log-placeholder">日志将在此显示…</span></pre>
     </div>
   </section>
 
@@ -164,36 +261,94 @@
   </section>
 
 
-  <!-- ── 同步文件 ───────────────────────────────────────────── -->
-  <section class="panel" id="panel-sync-files">
+  <!-- ── 文字识别 ───────────────────────────────────────────── -->
+  <section class="panel" id="panel-text-recognition">
     <div class="panel-header">
-      <h1 class="panel-title">🔄 同步文件</h1>
-      <p class="panel-desc">清理目录 2 中存在、但目录 1 中不存在的文件（递归按文件名比对，忽略路径和后缀）。</p>
+      <h1 class="panel-title">📝 文字识别</h1>
+      <p class="panel-desc">将图片或 PDF 首页识别为文字；可按通用、文档标题日期、医疗文档或医保发票配置处理。</p>
     </div>
 
     <div class="card">
       <div class="pdf-dir-stack">
-        {{ path_field('sync-dir1', '目录 1（参考）', '选择或输入参考目录', default_sync_dir1, 'dir', '选择参考目录', open_dir=True, open_label='打开目录1') }}
+        {{ path_field('ocr-input', '图片或 PDF 文档', '选择或输入图片或 PDF 路径', '', 'file', '选择图片或 PDF 文档', file_types='jpg,jpeg,png,heic,tif,tiff,bmp,pdf') }}
 
-        {{ path_field('sync-dir2', '目录 2（被清理）', '选择或输入被清理目录', default_sync_dir2, 'dir', '选择被清理目录', open_dir=True, open_label='打开目录2') }}
+        {{ path_field('ocr-output', '识别结果文本', '选择或输入输出 .txt 路径', '', 'save', '选择保存位置', default_name='recognized_text.txt', reveal=True, open_label='打开输出目录') }}
       </div>
 
-      <div class="warning-box">
-        待清理文件会移动到目录 2 旁的带时间戳备份目录，不会永久删除。
+      <div class="field">
+        <label>识别配置</label>
+        <select id="ocr-profile">
+          <option value="general">通用文字识别</option>
+          <option value="document">文档标题与日期（从文字中提取命名信息）</option>
+          <option value="medical-record">医疗文档（自动区分病历、处方和申请单）</option>
+          <option value="medical-prescription">医疗保险处方（提取科室、就诊卡号、日期和医院）</option>
+          <option value="medical-application">检查/检验申请单（提取科别、门诊号和打印时间）</option>
+          <option value="medical-lab-report">检验报告单（提取医院、科别、住院/门诊号和报告时间）</option>
+          <option value="medical-examination-report">检查报告单（提取医院、送检科室、门诊号和收到日期）</option>
+          <option value="medical-invoice">医保发票字段（供发票重命名流程复用）</option>
+        </select>
       </div>
 
       <div class="actions">
-        <button class="btn btn-danger" id="btn-sync-files">▶ 开始同步</button>
-        <button class="btn btn-secondary" id="btn-open-sync-backup" type="button" disabled>打开备份目录</button>
+        <button class="btn btn-primary" id="btn-recognize-text">▶ 开始识别</button>
       </div>
     </div>
 
     <div class="log-card">
       <div class="log-header">
         <span>运行日志</span>
-        <button class="btn-clear-log" data-log="log-sync-files">清空</button>
+        <button class="btn-clear-log" data-log="log-text-recognition">清空</button>
       </div>
-      <pre class="log" id="log-sync-files"><span class="log-placeholder">日志将在此显示…</span></pre>
+      <pre class="log" id="log-text-recognition"><span class="log-placeholder">日志将在此显示…</span></pre>
+    </div>
+  </section>
+
+
+  <!-- ── 文档扫描 ───────────────────────────────────────────── -->
+  <section class="panel" id="panel-document-scanner">
+    <div class="panel-header">
+      <h1 class="panel-title">📐 文档扫描</h1>
+      <p class="panel-desc">自动识别照片中的单页文档边缘，裁掉桌面背景并校正透视为平整的长方形图片。</p>
+    </div>
+
+    <div class="card">
+      <div class="pdf-dir-stack">
+        {{ path_field('document-input', '文档图片或目录', '输入单个图片或图片目录路径', '', 'file', '选择文档图片', file_types='jpg,jpeg,png,heic,tif,tiff,bmp', dir_picker=True) }}
+
+        {{ path_field('document-output', '输出目录', '选择或输入输出目录路径', '', 'dir', '选择输出目录', open_dir=True) }}
+      </div>
+
+      <div class="warning-box">
+        “提取文档”支持单张图片或图片目录，输出文件在原文件名后追加 `_scanned`，并保留目录层级。
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" id="btn-extract-document">▶ 提取文档</button>
+        <button class="btn btn-secondary" id="btn-correct-document">✓ 校正</button>
+        <button class="btn btn-secondary" id="btn-scan-document">▣ 扫描</button>
+        <button class="btn btn-secondary" id="btn-repair-document">✦ 修复黑边</button>
+        <button class="btn btn-secondary" id="btn-manual-correct-document">⌖ 手动校正</button>
+        <select id="document-filter-mode" aria-label="校正模式">
+          <option value="auto">自动识别颜色</option>
+          <option value="black-white">黑白扫描</option>
+          <option value="color">彩色扫描</option>
+        </select>
+        <label class="compact-field" for="document-border-trim">黑边处理 <input id="document-border-trim" type="number" min="0" max="200" step="1" value="20" /> px</label>
+      </div>
+
+      <div class="manual-correction" id="manual-correction-panel" hidden>
+        <p>请按顺序点击文档四角：左上、右上、右下、左下。点击“确定”完成校正。</p>
+        <canvas id="manual-correction-canvas"></canvas>
+        <button class="btn btn-secondary" id="btn-manual-reset" type="button">重新选点</button>
+      </div>
+    </div>
+
+    <div class="log-card">
+      <div class="log-header">
+        <span>运行日志</span>
+        <button class="btn-clear-log" data-log="log-document-scanner">清空</button>
+      </div>
+      <pre class="log" id="log-document-scanner"><span class="log-placeholder">日志将在此显示…</span></pre>
     </div>
   </section>
 

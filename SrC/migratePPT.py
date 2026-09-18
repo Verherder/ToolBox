@@ -2,6 +2,11 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
 from copy import deepcopy
+
+from toolboxLogger import get_logger
+
+
+logger = get_logger("migrate_ppt")
 from io import BytesIO
 import os
 
@@ -212,6 +217,7 @@ def migrate_ppt(source_path, template_path, output_path, log_print=print):
     template_path = os.path.abspath(os.path.expanduser(template_path))
     output_path = os.path.abspath(os.path.expanduser(output_path))
 
+    logger.info("开始迁移 PPT: source=%s template=%s output=%s", source_path, template_path, output_path)
     _validate_ppt_path(source_path, "源PPT")
     _validate_ppt_path(template_path, "模板PPT")
     _validate_ppt_path(output_path, "输出路径", must_exist=False)
@@ -285,11 +291,12 @@ def migrate_ppt(source_path, template_path, output_path, log_print=print):
     log_print(f"[信息] 保存到: {output_path}")
     output_prs.save(output_path)
     log_print(f"[完成] PPT 迁移完成！")
+    logger.info("PPT 迁移完成: output=%s", output_path)
 
 
 if __name__ == "__main__":
     import sys
     if len(sys.argv) < 4:
-        print("用法: python SrC/migratePPT.py <源PPT路径> <模板PPT路径> <输出路径>")
+        print("用法: python src/migratePPT.py <源PPT路径> <模板PPT路径> <输出路径>")
         sys.exit(1)
     migrate_ppt(sys.argv[1], sys.argv[2], sys.argv[3])

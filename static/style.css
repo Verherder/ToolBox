@@ -150,6 +150,14 @@ body {
   width: 100%;
 }
 
+.card-title { margin-bottom: 18px; color: #252841; font-size: 17px; }
+.module-card { margin-top: 24px; }
+
+.task-progress { margin-top: 16px; }
+.task-progress-label { margin-bottom: 6px; color: var(--text-muted); font-size: 13px; }
+.task-progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--border); }
+.task-progress-bar { width: 0; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
+
 /* ── Form fields ─────────────────────────────────────────── */
 .field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 20px; }
 .field:last-child { margin-bottom: 0; }
@@ -244,6 +252,54 @@ textarea {
   transform: none;
 }
 
+.compact-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.compact-field input {
+  width: 48px;
+  padding: 8px 5px;
+  text-align: center;
+}
+
+.invoice-sum-box {
+  margin-top: 16px;
+}
+
+.invoice-sum-box textarea {
+  width: 100%;
+  min-height: 64px;
+  margin-top: 6px;
+  resize: vertical;
+}
+
+.invoice-sum-result {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.manual-correction p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.manual-correction canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #d5daff;
+  cursor: crosshair;
+}
+
+.manual-correction .btn {
+  margin-top: 10px;
+}
+
 .btn-browse,
 .btn-browse-file,
 .btn-browse-open,
@@ -283,6 +339,23 @@ textarea {
 }
 
 .actions { display: flex; gap: 10px; margin-top: 24px; }
+
+/* ── Medical configuration modal ───────────────────────── */
+.modal[hidden] { display: none; }
+.modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(22, 24, 42, .48); }
+.modal-card { position: relative; width: min(720px, calc(100vw - 40px)); max-height: min(720px, calc(100vh - 40px)); overflow: auto; padding: 24px; background: var(--card-bg); border-radius: 14px; box-shadow: 0 16px 48px rgba(22, 24, 42, .24); }
+.modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.modal-header h2 { color: #1a1c2e; font-size: 19px; }
+.modal-close { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 26px; line-height: 1; }
+.modal-help { margin-bottom: 18px; color: #6b7099; font-size: 13px; line-height: 1.5; }
+.medical-config-table-header, .medical-config-row { display: grid; grid-template-columns: 1fr 1fr 58px; gap: 8px; align-items: center; }
+.medical-config-table-header { margin-bottom: 7px; color: #6b7099; font-size: 12px; font-weight: 600; }
+.medical-config-row { margin-bottom: 8px; }
+.medical-config-row input { min-width: 0; }
+.btn-remove-config { border: 0; background: transparent; color: var(--danger); cursor: pointer; font-size: 12px; }
+.modal-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.modal-status { flex: 1; color: #6b7099; font-size: 13px; text-align: right; }
 
 /* ── Warning box ─────────────────────────────────────────── */
 .warning-box {

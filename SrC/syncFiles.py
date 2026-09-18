@@ -3,6 +3,11 @@ import pathlib
 import shutil
 from datetime import datetime
 
+from toolboxLogger import get_logger
+
+
+logger = get_logger("sync_files")
+
 
 def iter_files(directory):
     """递归遍历目录及其子目录中的所有文件。"""
@@ -47,6 +52,7 @@ def clean_directory(dir1, dir2):
         dir1: 参考目录路径
         dir2: 需要清理的目录路径
     """
+    logger.info("开始同步目录清理: reference=%s target=%s", dir1, dir2)
     if not os.path.isdir(dir1):
         print(f"错误：目录1不存在: {dir1}")
         return None
@@ -80,6 +86,7 @@ def clean_directory(dir1, dir2):
 
     print(f"清理完成：已备份 {moved_count} 个文件，失败 {failed_count} 个。")
     print(f"备份目录: {backup_root}")
+    logger.info("目录清理完成: backup=%s moved=%s failed=%s", backup_root, moved_count, failed_count)
     return str(backup_root)
 
 
